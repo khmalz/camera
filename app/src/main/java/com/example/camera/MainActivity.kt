@@ -75,13 +75,19 @@ private fun CameraPermissionGate() {
     }
 }
 
+enum class AppScreen { CAMERA, GALLERY }
+
 @Composable
 private fun PermissionGrantedContent() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = "Izin Diberikan. Siap ke tahap berikutnya.")
+    var currentScreen by rememberSaveable { mutableStateOf(AppScreen.CAMERA) }
+
+    when (currentScreen) {
+        AppScreen.CAMERA -> com.example.camera.ui.CameraScreen(
+            onNavigateToGallery = { currentScreen = AppScreen.GALLERY }
+        )
+        AppScreen.GALLERY -> com.example.camera.ui.GalleryScreen(
+            onNavigateToCamera = { currentScreen = AppScreen.CAMERA }
+        )
     }
 }
 
