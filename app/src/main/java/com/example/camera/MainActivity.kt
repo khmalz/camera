@@ -4,8 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,8 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.camera.ui.theme.CameraTheme
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.PermissionStatus
-import com.google.accompanist.permissions.rememberPermissionState
+import com.google.accompanist.permissions.MultiplePermissionsState
+import com.google.accompanist.permissions.rememberMultiplePermissionsState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,30 +49,44 @@ class MainActivity : ComponentActivity() {
 @Composable
 @OptIn(ExperimentalPermissionsApi::class)
 private fun CameraPermissionGate() {
-    val permissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
+    val permissionsToRequest = remember {
+        mutableListOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.READ_MEDIA_IMAGES)
+                add(Manifest.permission.READ_MEDIA_VIDEO)
+            } else {
+                add(Manifest.permission.READ_EXTERNAL_STORAGE)
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                    add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+            }
+        }
+    }
+    
+    val permissionsState = rememberMultiplePermissionsState(permissions = permissionsToRequest)
     val context = LocalContext.current
     var hasRequestedPermission by rememberSaveable { mutableStateOf(false) }
 
-    when (val status = permissionState.status) {
-        is PermissionStatus.Granted -> {
-            PermissionGrantedContent()
-        }
+    if (permissionsState.allPermissionsGranted) {
+        PermissionGrantedContent()
+    } else {
+        val shouldShowRationale = permissionsState.shouldShowRationale
+        val isPermanentlyDenied = hasRequestedPermission && !shouldShowRationale && !permissionsState.allPermissionsGranted
 
-        is PermissionStatus.Denied -> {
-            val isPermanentlyDenied = hasRequestedPermission && !status.shouldShowRationale
-
-            if (isPermanentlyDenied) {
-                PermissionPermanentlyDeniedContent(
-                    onOpenSettings = { openAppSettings(context) }
-                )
-            } else {
-                PermissionRequestContent(
-                    onRequestPermission = {
-                        hasRequestedPermission = true
-                        permissionState.launchPermissionRequest()
-                    }
-                )
-            }
+        if (isPermanentlyDenied) {
+            PermissionPermanentlyDeniedContent(
+                onOpenSettings = { openAppSettings(context) }
+            )
+        } else {
+            PermissionRequestContent(
+                onRequestPermission = {
+                    hasRequestedPermission = true
+                    permissionsState.launchMultiplePermissionRequest()
+                }
+            )
         }
     }
 }
@@ -101,13 +117,13 @@ private fun PermissionRequestContent(onRequestPermission: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Aplikasi ini membutuhkan akses kamera belakang untuk melanjutkan.",
+            text = "Aplikasi ini membutuhkan akses kamera, mikrofon, dan penyimpanan untuk melanjutkan.",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onRequestPermission) {
-            Text(text = "Izinkan Kamera")
+            Text(text = "Berikan Izin")
         }
     }
 }
@@ -122,7 +138,7 @@ private fun PermissionPermanentlyDeniedContent(onOpenSettings: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Izin kamera telah ditolak permanen. Aktifkan secara manual melalui Pengaturan Aplikasi.",
+            text = "Izin telah ditolak permanen. Aktifkan secara manual melalui Pengaturan Aplikasi.",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge
         )
